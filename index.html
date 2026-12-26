@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>101 atirgul guldastasi</title>
+<meta name="claude:search" content="An interactive 3D bouquet of 101 roses whose petals are written with the words I love you in 100 languages, with Uzbek text. It assembles from flying words, then you spin and zoom it, tap a rose to read its language, and add a name. Glowing pink words on a near-black violet night. A virtual flower gift, digital love card.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;1,500;1,700&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#fff1f3;--rose:#ff9db0;--bg:#07040f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Playfair Display",Georgia,serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+canvas:active{cursor:grabbing}
+.say{position:fixed;left:16px;right:16px;top:max(9vh,28px);margin:0;text-align:center;pointer-events:none;transition:opacity .6s;opacity:0;font-weight:500;font-size:clamp(20px,min(5.4vw,3.4vh),34px);line-height:1.25;text-shadow:0 0 18px #07040f,0 0 6px #07040f}
+.say.on{opacity:1}
+.say em{display:block;color:var(--rose);font-size:1.3em}
+#pick{top:auto;bottom:88px;width:fit-content;max-width:calc(100% - 32px);margin:0 auto;padding:10px 26px 14px;border-radius:24px;background:#12081bf0}
+#pick small{display:block;font-size:16px;line-height:1.5}
+form{position:fixed;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:8px;padding:0 16px}
+input,button{font:inherit;height:46px;border-radius:23px;border:1px solid #6b3a55;background:#1a0d22;color:var(--ink);padding:0 18px}
+input{width:170px;flex:0 1 170px}
+input::placeholder{color:#c9a3b4}
+button{cursor:pointer;flex:none}
+button:hover{background:#34162f}
+#send{background:#c2274b;border-color:#c2274b}
+#send:hover{background:#db3a5f}
+:focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+#hint{position:fixed;left:16px;right:16px;bottom:76px;margin:0;text-align:center;font-size:15px;color:#d9b6c4;pointer-events:none}
+.rec form,.rec #hint{display:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="101 atirguldan iborat 3D guldasta"></canvas>
+<h1 class="say on" id="open"><span id="who">Senga</span> 101 ta atirgul terdim<em>«men seni sevaman»</em>100 tilda</h1>
+<p class="say" id="end">Sevganingga<em>yubor</em></p>
+<p class="say" id="pick" aria-live="polite"></p>
+<p id="hint">Guldasta yig‘ilmoqda</p>
+<form id="f">
+<input id="name" maxlength="20" autocomplete="off" placeholder="Kimga? Ismi" aria-label="Kimga, ismi">
+<button id="send">Yozish</button>
+<button id="again" type="button">Qaytadan</button>
+</form>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+if (!window.THREE) document.getElementById('hint').textContent = 'Sahifa to‘liq yuklanmadi. Internetni tekshirib, qayta oching.';
+else {
+// ---------- 100 til ----------
+const LANGS = `O‘zbek|Men seni sevaman
+Ingliz|I love you
+Rus|Я тебя люблю
+Fransuz|Je t'aime
+Ispan|Te quiero
+Italyan|Ti amo
+Nemis|Ich liebe dich
+Portugal|Eu te amo
+Turk|Seni seviyorum
+Ozarbayjon|Mən səni sevirəm
+Qozoq|Мен сені сүйемін
+Qirg‘iz|Мен сени сүйөм
+Tatar|Мин сине яратам
+Boshqird|Мин һине яратам
+Uyg‘ur|مەن سېنى سۆيىمەن
+Turkman|Men seni söýýärin
+Tojik|Ман туро дӯст медорам
+Fors|دوستت دارم
+Arab|أحبك
+Ibroniy|אני אוהב אותך
+Yapon|愛してる
+Koreys|사랑해
+Xitoy|我爱你
+Kanton|我愛你
+Vetnam|Anh yêu em
+Tay|ฉันรักเธอ
+Laos|ຂ້ອຍຮັກເຈົ້າ
+Kxmer|ខ្ញុំស្រលាញ់អ្នក
+Indonez|Aku cinta kamu
+Malay|Saya cintakan awak
+Yava|Aku tresna sampeyan
+Tagal|Mahal kita
+Sebuan|Gihigugma ko ikaw
+Iloko|Ay-ayaten ka
+Hind|मैं तुमसे प्यार करता हूँ
+Urdu|میں تم سے پیار کرتا ہوں
+Bengal|আমি তোমাকে ভালোবাসি
+Panjob|ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ
+Gujarot|હું તને પ્રેમ કરું છું
+Marathi|मी तुझ्यावर प्रेम करतो
+Tamil|நான் உன்னை காதலிக்கிறேன்
+Telugu|నేను నిన్ను ప్రేమిస్తున్నాను
+Kannada|ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ
+Malayalam|ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു
+Singal|මම ඔයාට ආදරෙයි
+Nepal|म तिमीलाई माया गर्छु
+Mo‘g‘ul|Би чамд хайртай
+Gruzin|მიყვარხარ
+Arman|Ես սիրում եմ քեզ
+Ukrain|Я тебе кохаю
+Belarus|Я цябе кахаю
+Polyak|Kocham cię
+Chex|Miluji tě
+Slovak|Ľúbim ťa
+Sloven|Ljubim te
+Xorvat|Volim te
+Serb|Волим те
+Makedon|Те сакам
+Bolgar|Обичам те
+Rumin|Te iubesc
+Venger|Szeretlek
+Yunon|Σ' αγαπώ
+Alban|Të dua
+Fin|Minä rakastan sinua
+Eston|Ma armastan sind
+Latish|Es tevi mīlu
+Litva|Aš tave myliu
+Shved|Jag älskar dig
+Norveg|Jeg elsker deg
+Dan|Jeg elsker dig
+Island|Ég elska þig
+Farer|Eg elski teg
+Golland|Ik hou van jou
+Afrikaans|Ek is lief vir jou
+Friz|Ik hâld fan dy
+Lyuksemburg|Ech hunn dech gär
+Idish|איך האָב דיך ליב
+Irland|Gráim thú
+Shotland gel|Tha gaol agam ort
+Uels|Rwy'n dy garu di
+Breton|Da garout a ran
+Bask|Maite zaitut
+Katalan|T'estimo
+Galisiy|Quérote
+Oksitan|T'aimi
+Malta|Inħobbok
+Esperanto|Mi amas vin
+Lotin|Te amo
+Suaxili|Nakupenda
+Zulu|Ngiyakuthanda
+Xosa|Ndiyakuthanda
+Shona|Ndinokuda
+Xausa|Ina son ka
+Yoruba|Mo nífẹ̀ẹ́ rẹ
+Igbo|A hụrụ m gị n'anya
+Amxar|እወድሃለሁ
+Somali|Waan ku jeclahay
+Malagasi|Tiako ianao
+Gavayi|Aloha au iā ʻoe
+Maori|Aroha ahau ki a koe`.split('\n').map(s => s.split('|'));
+
+const $ = id => document.getElementById(id);
+const REC = location.search.includes('rec');
+const CALM = matchMedia('(prefers-reduced-motion:reduce)').matches && !REC;
+if (REC) document.body.classList.add('rec');
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+
+// ---------- So'zlar teksturasi ----------
+const AW = 4096, AH = 2048, ROWS = 26, rects = [];
+function atlas() {
+  const c = document.createElement('canvas'); c.width = AW; c.height = AH;
+  const g = c.getContext('2d'), rh = AH / ROWS;
+  g.fillStyle = '#000'; g.fillRect(0, 0, AW, AH); g.textBaseline = 'middle';
+  let bag = [];
+  const next = () => { if (!bag.length) bag = LANGS.map((l, i) => [rnd(), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]); return LANGS[bag.pop()][1]; };
+  for (let r = 0; r < ROWS; r++) {
+    let x = rnd() * 40;
+    for (;;) {
+      const w = next(), size = rh * mix(.56, .74, rnd());
+      g.font = `${rnd() < .5 ? 'italic ' : ''}700 ${size}px "Playfair Display","Segoe UI","Nirmala UI","Leelawadee UI","Noto Sans",serif`;
+      const m = g.measureText(w).width;
+      if (x + m > AW - 8) break;
+      // yorqinlik: ko'pi pushti, ba'zilari oq
+      const k = rnd(), v = k > .86 ? 255 : Math.round(mix(105, 205, rnd()));
+      g.fillStyle = `rgb(${v},${k > .86 ? 255 : 0},0)`;
+      g.fillText(w, x, rh * (r + .5));
+      rects.push([(x - 4) / AW, 1 - (r + 1) / ROWS, (m + 8) / AW, 1 / ROWS]);
+      x += m + rh * mix(.35, 1, rnd());
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  return t;
+}
+
+// ---------- Shakllar ----------
+function grid(nu, nv, fn, out, dir) {
+  const base = out.pos.length / 3;
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const a = i / nu * 2 - 1, b = j / nv, p = fn(a, b);
+    out.pos.push(p[0], p[1], p[2]); out.uv.push(p[3], p[4]); out.ab.push(a, b, p[5] || 0); out.dir.push(...dir);
+  }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+    const q = base + j * (nu + 1) + i, w = q + nu + 1;
+    out.idx.push(q, q + 1, w, q + 1, w + 1, w);
+  }
+}
+function geo(out) {
+  const g = new THREE.BufferGeometry();
+  const set = (n, d, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(d, k));
+  set('position', out.pos, 3); set('uv', out.uv, 2); set('ab', out.ab, 3); set('dir', out.dir, 3);
+  g.setIndex(out.idx); g.computeVertexNormals(); return g;
+}
+const blank = () => ({ pos: [], uv: [], ab: [], dir: [], idx: [] });
+
+function rose() {
+  const o = blank(), N = 24;
+  for (let n = 0; n < N; n++) {
+    const t = n / (N - 1), th = n * 2.39996, R = mix(.07, 1, Math.pow(t, .85)), H = mix(.78, .42, t * t);
+    const half = mix(1.75, .82, Math.pow(t, .6)), u0 = rnd(), v0 = rnd();
+    const wu = Math.max(.07, R * half * 2 * .17), hv = (H + R * .55) * .27;
+    grid(14, 7, (a, b) => {
+      const e = b * (1 - .4 * Math.pow(Math.abs(a), 2.6)), an = th + a * half * (.78 + .22 * Math.sqrt(e));
+      const curl = Math.max(0, e - .72) / .28, open = Math.pow(t, 1.3);
+      let r = R * (.22 + .78 * Math.pow(e, mix(.45, .8, t))) * (1 + .035 * a) + curl * curl * .13 * open;
+      const y = H * Math.sin(e * mix(1.45, 1.75, open)) - curl * curl * .1 * open + .02 * Math.sin(a * 5 + n) * e;
+      return [Math.cos(an) * r, y, Math.sin(an) * r, u0 + a * wu * .5, v0 + b * hv, t];
+    }, o, [Math.cos(th), 0, Math.sin(th)]);
+  }
+  return geo(o);
+}
+function leaf() {
+  const o = blank();
+  grid(8, 8, (a, b) => {
+    const w = Math.pow(Math.sin(Math.PI * Math.pow(b, .75)), .8) * .3;
+    return [a * w, b * .95, -.25 * b * b + Math.abs(a) * w * .35, a * .06, b * .16, .7];
+  }, o, [0, 1, 0]);
+  return geo(o);
+}
+function vase() {
+  const o = blank();
+  grid(72, 10, (a, b) => {
+    const an = a * Math.PI, r = 1.02 + .05 * Math.pow(b, 4) - .04 * Math.pow(1 - b, 6);
+    return [Math.sin(an) * r, -3.75 + b * 3.5, Math.cos(an) * r, a * .5, b * .56, .9];
+  }, o, [0, 1, 0]);
+  return geo(o);
+}
+
+// ---------- Shaderlar ----------
+const VS = `
+attribute vec3 ab; attribute vec3 dir;
+#ifdef INST
+attribute vec4 seed;
+#endif
+varying vec2 vUv; varying vec3 vAb; varying vec3 vN; varying vec3 vW; varying float vUp; varying float vTint;
+void main(){
+  mat4 m = modelMatrix;
+  vec2 off = vec2(0.); vTint = .5;
+  #ifdef INST
+  m = m * instanceMatrix; off = seed.xy; vTint = seed.z;
+  #endif
+  vUv = uv + off; vAb = ab;
+  vN = normalize(mat3(m) * normal);
+  vUp = (mat3(m) * dir).y;
+  vec4 w = m * vec4(position, 1.); vW = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const FS = `
+uniform sampler2D map; uniform float reveal; uniform vec3 deep, word, hot; uniform float kind, gain;
+varying vec2 vUv; varying vec3 vAb; varying vec3 vN; varying vec3 vW; varying float vUp; varying float vTint;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+void main(){
+  float edge = reveal - vW.y + (hash(floor(vW.xz * 14.) + floor(vW.y * 14.)) - .5) * .5;
+  if (edge < 0.) discard;
+  vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+  vec3 v = normalize(cameraPosition - vW);
+  vec2 px = max(abs(dFdx(vUv)), abs(dFdy(vUv))) * vec2(${AW}., ${AH}.);
+  float lod = max(0., log2(max(px.x, px.y)));
+  vec2 q = vUv;
+  if (kind < .5) {
+    bool turn = gl_FrontFacing ? vUp < 0. : vUp > 0.;
+    if (gl_FrontFacing == turn) q.x = 9. - q.x;
+    if (turn) q.y = 9. - q.y;
+  } else if (!gl_FrontFacing) q.x = 9. - q.x;
+  vec4 t = texture2D(map, q, -1.);
+  float far = smoothstep(.6, 3.2, lod);
+  vec3 L = normalize(vec3(.35, .8, .55));
+  float dif = .5 + .5 * dot(n, L), rim = pow(1. - abs(dot(n, v)), 3.);
+  float ao = kind < .5 ? mix(.12, 1., smoothstep(.05, .85, vAb.y)) * mix(.55, 1., vAb.z) : 1.;
+  vec3 col = deep * (.25 + 1.1 * dif * dif) * ao;
+  float lip = kind < .5 ? smoothstep(.86, 1., vAb.y) : 0.;
+  col += word * (rim * .16 + lip * .13) * ao;
+  float lit = mix(.45, 1.1, dif) * mix(.35, 1., ao) * mix(.82, 1.18, vTint);
+  vec3 w = mix(word, hot, clamp(t.g / max(t.r, .01), 0., 1.));
+  col += w * t.r * gain * lit * (1. + far * 1.9);
+  float band = exp(-edge * 3.2);
+  col += vec3(1., .82, .88) * band * (.25 + t.r * 1.6);
+  gl_FragColor = vec4(col, 1.);
+}`;
+const uni = { reveal: { value: -9 } };
+let tex;
+const paint = (deep, word, hot, kind, gain, inst) => new THREE.ShaderMaterial({
+  vertexShader: VS, fragmentShader: FS, extensions: { derivatives: true }, side: THREE.DoubleSide, defines: inst ? { INST: 1 } : {},
+  uniforms: { map: { value: tex }, reveal: uni.reveal, deep: { value: new THREE.Color(deep) }, word: { value: new THREE.Color(word) }, hot: { value: new THREE.Color(hot) }, kind: { value: kind }, gain: { value: gain } }
+});
+
+// ---------- Sahna ----------
+const canvas = $('c');
+let gl, scene, cam, fly, dust, back, roses = [], hero = 0;
+const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
+const COUNT = 101, RX = 2.45, RY = 2.15;
+
+function instanced(geom, mat, list) {
+  const m = new THREE.InstancedMesh(geom, mat, list.length), o = new THREE.Object3D(), s = [];
+  list.forEach((p, i) => {
+    o.position.copy(p.pos); o.quaternion.setFromUnitVectors(UP, p.nor);
+    o.rotateY(p.spin); o.scale.setScalar(p.size); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
+    s.push(rnd(), rnd(), rnd(), 0);
+  });
+  geom.setAttribute('seed', new THREE.InstancedBufferAttribute(new Float32Array(s), 4));
+  m.frustumCulled = false; scene.add(m); return m;
+}
+function dome(u, a) { // u: 1 tepa, -0.2 chet
+  const s = Math.sqrt(Math.max(0, 1 - u * u));
+  return { pos: V(Math.cos(a) * s * RX, u * RY, Math.sin(a) * s * RX), nor: V(Math.cos(a) * s / RX, u / RY, Math.sin(a) * s / RX).normalize() };
+}
+function build() {
+  tex = atlas();
+  gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: REC });
+  scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(35, 1, .05, 90);
+
+  for (let i = 0; i < COUNT; i++) {
+    const d = dome(1 - 1.24 * (i + .5) / COUNT, i * 2.39996);
+    d.pos.addScaledVector(d.nor, mix(-.17, .15, rnd()));
+    d.nor.add(V(rnd() - .5, rnd() - .5, rnd() - .5).multiplyScalar(.42)).normalize();
+    roses.push({ ...d, spin: rnd() * 6.28, size: mix(.46, .64, rnd()) });
+  }
+  hero = roses.map((r, i) => [r.nor.dot(V(0, .28, .96)), i]).sort((a, b) => b[0] - a[0])[0][1];
+  roses[hero].size = .62;
+  instanced(rose(), paint('#30030f', '#ff5578', '#ffe6ea', 0, 1.2, true), roses);
+
+  const lv = [];
+  for (let i = 0; i < 150; i++) {
+    const low = i < 60, d = dome(low ? mix(-.34, -.1, rnd()) : mix(0, .95, rnd()), rnd() * 6.28);
+    if (low) { d.nor.y -= .55; d.nor.normalize(); }
+    d.pos.addScaledVector(d.nor, low ? -.28 : -.13);
+    lv.push({ ...d, spin: rnd() * 6.28, size: low ? mix(.75, 1, rnd()) : mix(.6, .72, rnd()) });
+  }
+  instanced(leaf(), paint('#04241f', '#2fc79c', '#c8ffe9', 1, .95, true), lv);
+  scene.add(new THREE.Mesh(vase(), paint('#1a1026', '#c79ac4', '#ffeaf6', 1, .72, false)));
+  const core = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({
+    uniforms: uni, vertexShader: 'varying float y;void main(){vec4 w=modelMatrix*vec4(position,1.);y=w.y;gl_Position=projectionMatrix*viewMatrix*w;}',
+    fragmentShader: 'uniform float reveal;varying float y;void main(){if(y>reveal)discard;gl_FragColor=vec4(.035,.006,.016,1.);}' }));
+  core.scale.set(RX * .93, RY * .93, RX * .93);
+  core.geometry.attributes.position.array.forEach((v, i, a) => { if (i % 3 === 1) a[i] = Math.max(v, -.22); });
+  scene.add(core);
+
+  // uchib keladigan so'zlar
+  const N = 2600, q = new THREE.InstancedBufferGeometry(), pl = new THREE.PlaneGeometry(1, 1);
+  q.index = pl.index; q.setAttribute('position', pl.attributes.position); q.setAttribute('uv', pl.attributes.uv);
+  const A = [], B = [], C = [], D = [];
+  for (let i = 0; i < N; i++) {
+    let p;
+    if (i % 4) p = dome(1 - 1.24 * rnd(), rnd() * 6.28).pos.multiplyScalar(1.12);
+    else { const a = rnd() * 6.28; p = V(Math.cos(a) * 1.08, mix(-3.75, -.3, rnd()), Math.sin(a) * 1.08); }
+    const a = rnd() * 6.28, z = rnd() * 2 - 1, s = Math.sqrt(1 - z * z), R = mix(5, 11, rnd());
+    A.push(Math.cos(a) * s * R, z * R * 1.2, Math.sin(a) * s * R); B.push(p.x, p.y, p.z);
+    C.push(...rects[Math.floor(rnd() * rects.length)]); D.push(rnd(), rnd());
+  }
+  const ia = (n, d, k) => q.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(d), k));
+  ia('a', A, 3); ia('b', B, 3); ia('r', C, 4); ia('s', D, 2); q.instanceCount = N;
+  fly = new THREE.Mesh(q, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { map: { value: tex }, T: { value: 0 }, reveal: uni.reveal },
+    vertexShader: `attribute vec3 a,b; attribute vec4 r; attribute vec2 s; uniform float T,reveal; varying vec2 vUv; varying float vA; varying float vS;
+    void main(){ float k = clamp((T + .55 - s.x * .7) / 1.25, 0., 1.); k = 1. - pow(1. - k, 3.);
+      vec3 p = mix(a, b, k); float w = (1. - k) * 2.4, c = cos(w), d = sin(w); p.xz = mat2(c, d, -d, c) * p.xz;
+      float h = .13 + .06 * s.y; vec4 m = viewMatrix * vec4(p, 1.);
+      m.xy += position.xy * vec2(h * r.z / r.w * ${(AW / AH).toFixed(1)}, h);
+      vUv = r.xy + uv * r.zw; vS = s.y * s.y; vA = mix(1., .3, k) * smoothstep(0., .25, k + .12) * (1. - smoothstep(-.3, .5, reveal - b.y));
+      gl_Position = projectionMatrix * m; }`,
+    fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying float vA; varying float vS;
+    void main(){ float t = texture2D(map, vUv, -1.).r; gl_FragColor = vec4(mix(vec3(1.,.36,.5), vec3(1.,.85,.9), vS), t * vA * .85); }`
+  }));
+  fly.frustumCulled = false; scene.add(fly);
+
+  // tun foni va yulduz changi
+  back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, uniforms: { asp: { value: 1 }, g: { value: 1 } },
+    vertexShader: 'varying vec2 p;void main(){p=position.xy;gl_Position=vec4(position.xy,1.,1.);}',
+    fragmentShader: `varying vec2 p;uniform float asp,g;void main(){vec2 q=vec2(p.x*max(asp,.6)*1.1,p.y*.95);float d=exp(-dot(q,q)*3.);
+      vec3 c=vec3(.022,.012,.045)+vec3(.115,.03,.17)*d*g;c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.23)))*43758.5)-.5)/200.;gl_FragColor=vec4(c,1.);}` }));
+  back.frustumCulled = false; back.renderOrder = -1; scene.add(back);
+  const st = []; for (let i = 0; i < 420; i++) { const a = rnd() * 6.28, z = rnd() * 2 - 1, s = Math.sqrt(1 - z * z), R = mix(8, 32, rnd()); st.push(Math.cos(a) * s * R, z * R, Math.sin(a) * s * R); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(st, 3));
+  dust = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#ffd9e6', size: .055, transparent: true, opacity: .75, depthWrite: false }));
+  scene.add(dust);
+}
+
+// ---------- Kamera ----------
+const HOME = V(0, -.75, 0), END = 11;
+let wide = 20;
+function size(w, h, dpr) {
+  gl.setPixelRatio(dpr); gl.setSize(w, h, false);
+  cam.aspect = w / h; cam.updateProjectionMatrix();
+  const t = Math.tan(cam.fov * Math.PI / 360);
+  wide = Math.max(7.1 / (2 * t * cam.aspect), 9.6 / (2 * t)); back.material.uniforms.asp.value = cam.aspect;
+}
+const angles = n => [Math.atan2(n.x, n.z), Math.asin(clamp(n.y, -1, 1))];
+function place(s, target) {
+  const c = Math.cos(s.pitch);
+  cam.position.set(Math.sin(s.yaw) * c, Math.sin(s.pitch), Math.cos(s.yaw) * c).multiplyScalar(s.dist).add(target);
+  cam.lookAt(target);
+}
+// kadrlar: [vaqt, burilish, qiyalik, masofa(ulush), gulga yaqinlik]
+const KEYS = [[0, -.9, .1, 1, 0], [2.7, -.32, .16, .98, 0], [4, -.14, .24, .5, .45], [5.1, -.05, .1, .15, 1], [6.5, .12, .02, .115, 1], [7.8, .3, .2, .4, .6], [9.2, .55, .14, 1, 0], [11, .8, .12, 1, 0]];
+function curve(t, k) {
+  let i = 0; while (i < KEYS.length - 2 && t > KEYS[i + 1][0]) i++;
+  const P = j => KEYS[clamp(j, 0, KEYS.length - 1)], a = P(i), b = P(i + 1), h = b[0] - a[0], u = clamp((t - a[0]) / h);
+  const f = x => k === 3 ? Math.log(x[k]) : x[k];
+  const slope = j => { const p = P(j - 1), n = P(j + 1), d0 = f(P(j)) - f(p), d1 = f(n) - f(P(j)); if (j <= 0 || j >= KEYS.length - 1 || (k > 2 && d0 * d1 <= 0)) return 0; return (f(n) - f(p)) / (n[0] - p[0]); };
+  const m0 = slope(i) * h, m1 = slope(i + 1) * h, u2 = u * u, u3 = u2 * u;
+  const y = (2 * u3 - 3 * u2 + 1) * f(a) + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * f(b) + (u3 - u2) * m1;
+  return k === 3 ? Math.exp(y) : y;
+}
+const heroAt = r => r.pos.clone().addScaledVector(r.nor, r.size * .4);
+function film(t) {
+  const r = roses[hero], [hy, hp] = angles(r.nor), k = clamp(curve(t, 4));
+  uni.reveal.value = mix(-4.1, 3.4, smooth(.95, 2.75, t)); fly.material.uniforms.T.value = t; fly.visible = t < 3.2;
+  const s = { yaw: hy + curve(t, 1), pitch: curve(t, 2) + hp * k, dist: wide * curve(t, 3) };
+  place(s, HOME.clone().lerp(heroAt(r), k)); dust.rotation.y = t * .02;
+  return s;
+}
+const titles = t => { $('open').classList.toggle('on', t < 3.3); $('end').classList.toggle('on', t > 9.1); };
+
+// ---------- Ishga tushirish ----------
+let clock = 0, live = false, now = { yaw: 0, pitch: .12, dist: 20 }, goal = { ...now }, tgt = HOME.clone(), aim = HOME.clone(), idle = 0;
+function release(s) {
+  live = true; now = { ...s }; goal = { ...s, dist: wide }; tgt = HOME.clone(); aim = HOME.clone(); idle = 0;
+  titles(CALM ? 0 : END);
+  uni.reveal.value = 9; fly.visible = false; $('hint').textContent = 'Aylantiring, yaqinlashtiring, gulni bosing';
+}
+function replay() {
+  if (CALM) { pick(-1); release(film(END)); return; }
+  live = false; clock = 0; pick(-1); $('hint').textContent = 'Guldasta yig‘ilmoqda'; }
+let last = 0, quality = 1, slow = 0, fit;
+// kuchsiz qurilmada aniqlikni bosqichma-bosqich pasaytiradi
+function pace(gap) {
+  if (gap > 500) return; // oyna yashirin edi
+  slow = clamp(slow + (gap > 34 ? 1 : -1), 0, 40);
+  if (slow === 40 && quality > .5) { quality *= .75; slow = 0; fit(); }
+}
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (ms - last) / 1000); pace(ms - last); last = ms;
+  if (!live) {
+    clock += dt; const t = clock, s = film(Math.min(t, END)); titles(t);
+    if (t >= END) release(s);
+  } else {
+    idle += dt; if (idle > 2.5 && !CALM && picked < 0) goal.yaw += dt * .14;
+    const e = 1 - Math.exp(-dt * 5);
+    for (const k of ['yaw', 'pitch', 'dist']) now[k] += (goal[k] - now[k]) * e;
+    tgt.lerp(aim, e); place(now, tgt); if (!CALM) dust.rotation.y += dt * .02;
+  }
+  gl.render(scene, cam);
+}
+
+let picked = -1;
+function pick(i) {
+  picked = i; const p = $('pick'); p.classList.toggle('on', i >= 0); $('hint').hidden = i >= 0; $('end').classList.remove('on');
+  if (i < 0) return;
+  const [lang, word] = i === 100 ? ['101-gul', 'Faqat senga'] : LANGS[i];
+  const em = document.createElement('em'), sm = document.createElement('small');
+  em.textContent = word; sm.textContent = i === 100 ? lang : `${i + 1}-gul, ${lang.toLowerCase()} tilida`; p.replaceChildren(em, sm);
+  const [y, a] = angles(roses[i].nor);
+  goal.yaw = y + Math.round((now.yaw - y) / 6.28318) * 6.28318; goal.pitch = clamp(a, -.3, 1.35); goal.dist = Math.max(1.9, wide * .13); aim = heroAt(roses[i]);
+}
+function home() { pick(-1); aim = HOME.clone(); goal.dist = wide; goal.pitch = .14; }
+
+function controls() {
+  const pts = new Map(); let moved = 0, pinch = 0;
+  const zoom = f => { goal.dist = clamp(goal.dist * f, 1.6, wide * 1.3); idle = 0; if (goal.dist > wide * .55 && picked >= 0) { pick(-1); aim = HOME.clone(); } };
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); moved = pts.size > 1 ? 99 : 0; pinch = 0; });
+  canvas.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (!live) return;
+    if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(pinch / d); pinch = d; return; }
+    const k = .006 * clamp(goal.dist / wide * 2, .3, 1); goal.yaw -= dx * k; goal.pitch = clamp(goal.pitch + dy * k, -.35, 1.4); idle = 0;
+  });
+  const up = e => {
+    if (!pts.delete(e.pointerId) || moved > 8 || e.type !== 'pointerup') return;
+    if (!live) return release(film(END));
+    const b = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera({ x: (e.clientX - b.left) / b.width * 2 - 1, y: 1 - (e.clientY - b.top) / b.height * 2 }, cam);
+    let best = -1, near = 1e9; const s = new THREE.Sphere(), hit = V(0, 0, 0);
+    roses.forEach((r, i) => { s.center.copy(heroAt(r)); s.radius = r.size * .9; if (ray.ray.intersectSphere(s, hit)) { const d = hit.distanceTo(cam.position); if (d < near) { near = d; best = i; } } });
+    if (best < 0 || best === picked) home(); else pick(best);
+  };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', e => { e.preventDefault(); if (live) zoom(Math.exp(e.deltaY * .0012)); }, { passive: false });
+  addEventListener('keydown', e => {
+    if (e.target.id === 'name' || !live) return;
+    const m = { ArrowLeft: () => goal.yaw -= .3, ArrowRight: () => goal.yaw += .3, ArrowUp: () => zoom(.8), ArrowDown: () => zoom(1.25), Escape: home }[e.key];
+    if (m) { m(); idle = 0; }
+  });
+}
+
+// Ism havolaning oxirida (#Madina) turadi
+function greet() {
+  let h = location.hash.slice(1); try { h = decodeURIComponent(h); } catch (_) { /* buzuq havola: borini olamiz */ }
+  const n = h.replace(/[^\p{L}\p{M}'‘’ʻʼ-]/gu, '').replace(/-/g, ' ').trim().slice(0, 20);
+  $('who').textContent = n ? `${n}, senga` : 'Senga'; if (n) $('name').value = n;
+}
+$('f').addEventListener('submit', e => {
+  e.preventDefault();
+  const n = $('name').value.trim().replace(/[^\p{L}\p{M}'‘’ʻʼ -]/gu, '').replace(/ +/g, '-');
+  try { location.hash = n; } catch (_) { /* havola o'zgarmasa ham ism ekranda chiqadi */ }
+  $('who').textContent = n ? `${n.replace(/-/g, ' ')}, senga` : 'Senga'; $('name').blur(); replay();
+});
+$('again').addEventListener('click', replay);
+addEventListener('hashchange', greet);
+
+function boot() {
+  greet();
+  try { build(); } catch (err) { console.error(err); $('hint').textContent = 'Bu qurilmada 3D (WebGL) ishlamadi. Boshqa brauzerda ochib ko‘ring.'; return; }
+  if (REC) { size(1080, 1920, 1); window.REC = { film: t => { film(t); gl.render(scene, cam); }, canvas, END, count: LANGS.length, uniq: new Set(LANGS.map(l => l[0])).size, roses: roses.length }; return; }
+  fit = () => size(innerWidth, innerHeight, Math.min(devicePixelRatio, 2) * quality);
+  fit(); addEventListener('resize', () => { const f = goal.dist / wide; fit(); goal.dist = f * wide; });
+  controls(); film(2); gl.render(scene, cam); // shaderlar oldindan tayyorlanadi
+  if (CALM) release(film(END));
+  requestAnimationFrame(frame);
+}
+const fonts = ['italic 700 40px "Playfair Display"', '700 40px "Playfair Display"'].map(f => document.fonts.load(f, 'Aя'));
+Promise.race([Promise.all(fonts), new Promise(r => setTimeout(r, 2500))]).catch(() => {}).then(boot);
+}
+</script>
+</body>
+</html>
