@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>Gumbaz ostidagi atirgul</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#04030a;overflow:hidden;color:#ffe9ec}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+#code{position:fixed;left:0;right:0;bottom:0;height:27vh;overflow:hidden;pointer-events:none;opacity:0;transition:opacity 1.2s;
+ font:11.5px/17px ui-monospace,Menlo,Consolas,monospace;color:#c9d3e4;background:linear-gradient(#04030a00,#05070e 12%)}
+#code header{display:flex;justify-content:flex-end;gap:36px;margin:8px 16px 4px;padding-bottom:4px;border-bottom:1px solid #6d4b58}
+#code header b{font-weight:400;color:#f0c987}
+#lines{white-space:pre}
+#lines div{height:17px;padding-left:52px;position:relative}
+#lines i{position:absolute;left:0;width:40px;text-align:right;font-style:normal;color:#5d6880}
+#lines .now{background:#12304a}
+#lines .now::after{content:"";display:inline-block;width:2px;height:13px;vertical-align:-2px;background:#ffe0a8}
+.k{color:#c79bf2}.n{color:#f2b37e}.f{color:#7fd8c4}.s{color:#ff9db0}
+#say{position:fixed;left:16px;right:16px;top:max(3.2vh,env(safe-area-inset-top,0px));margin:0;text-align:center;pointer-events:none;
+ font:italic 500 clamp(22px,3.6vh,36px)/1.2 Georgia,"Times New Roman",serif;color:#ffd9df;text-shadow:0 0 22px #ff3b6288;opacity:0;transition:opacity 2s}
+#start{position:fixed;inset:0;width:100%;border:0;background:#04030a;color:#fff6d8;cursor:pointer;transition:opacity .9s;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;font:18px/1.4 Georgia,serif}
+#start span{font:700 92px/1 ui-monospace,Menlo,Consolas,monospace;text-shadow:0 0 14px #ffe9a0,0 0 46px #ffbf5a;animation:p 1.8s ease-in-out infinite}
+#start.off{opacity:0;pointer-events:none}
+@keyframes p{50%{transform:scale(1.09);opacity:.75}}
+#yt{position:fixed;right:10px;bottom:10px;width:200px;height:200px;border-radius:10px;overflow:hidden;opacity:0;transition:opacity 1.2s;pointer-events:none;background:#000}
+#yt iframe{width:100%;height:100%;border:0;display:block}
+body.on #code,body.on.song #yt{opacity:1}
+body.on.song #yt{pointer-events:auto}
+@media (min-aspect-ratio:1/1){
+ #code{right:auto;width:36%;height:100%;font-size:13px;background:linear-gradient(90deg,#05070e 70%,#04030a00)}
+ #say{left:36%}
+ #yt{right:auto;left:16px;bottom:16px}
+}
+@media (prefers-reduced-motion:reduce){#start span{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Shisha gumbaz ostidagi, harflardan yig‘ilgan 3D atirgul"></canvas>
+<h1 id="say"></h1>
+<div id="code" aria-hidden="true"><header><span id="fn"></span><b id="ln"></b></header><div id="lines"></div></div>
+<div id="yt"><div id="player"></div></div>
+<button id="start"><span>@</span><em id="tap">Ochish uchun bosing</em></button>
+
+<script>
+// ====== SOZLAMALAR ======
+// Qo'shiq: YouTube havolasidagi v= dan keyingi kod. Bo'sh qoldirilsa, sahifaning o'z kuyi chalinadi.
+const SONG = 'AJtDXIazrMo';
+// Ism havoladan olinadi: .../gumbaz/?ism=Malika
+const ISM = (new URLSearchParams(location.search).get('ism') || '').slice(0, 24);
+</script>
+<script id="main">
+const $ = id => document.getElementById(id);
+const TAU = Math.PI * 2, R = Math.random;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const mix = (a, b, t) => a + (b - a) * t;
+const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const norm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
+$('say').textContent = ISM ? 'Faqat senga, ' + ISM : 'Faqat senga';
+
+// ---------- nuqtalar ----------
+const GLYPHS = 'MENSVA@#%&*+=<>{}01lovegul?/$8♥ ';
+const HEART = GLYPHS.indexOf('♥');
+class Cloud {
+  constructor() { this.d = []; }
+  // joy, normal, rang, tug'ilish vaqti, o'lcham, harf
+  put(p, n, c, birth, size, g = Math.floor(R() * 31)) {
+    this.d.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], birth, size, g);
+  }
+  // f(u,v) sirtini tasodifiy nuqtalar bilan qoplash
+  surface(count, f, paint) {
+    const e = .004;
+    for (let i = 0; i < count; i++) {
+      const u = R(), v = R(), p = f(u, v), a = f(u + e, v), b = f(u, v + e);
+      const n = norm(cross([a[0]-p[0], a[1]-p[1], a[2]-p[2]], [b[0]-p[0], b[1]-p[1], b[2]-p[2]]));
+      const q = paint(u, v, p);
+      this.put(p, n, q.c, q.t, q.s || .024, q.g);
+    }
+  }
+}
+
+// ---------- atirgul ----------
+const ROSE_Y = 1.1;
+function petalPoint(k, u, v) {
+  const { open, len, wide, th, r0, y0, ph } = k, x = u * 2 - 1;
+  let r = r0, y = y0;
+  const steps = 12, dv = v / steps;
+  for (let i = 0; i < steps; i++) {
+    const s = (i + .5) * dv;
+    const a = open + 1.15 * (1 - s) ** 3 + k.curl * smooth(.62, 1.05, s) * (1 + .5 * x * x);
+    r += Math.sin(a) * dv * len; y += Math.cos(a) * dv * len;
+  }
+  const w = v < .55 ? mix(.45, 1, smooth(0, .55, v)) : Math.sqrt(Math.max(0, 1 - ((v - .55) / .47) ** 2));
+  const an = th + x * wide * w;
+  const wave = .022 * v * v * Math.sin(x * 5 + ph) * (.4 + k.t);
+  r += wave + .035 * x * x * v * k.t;
+  y += wave - .05 * x * x * v * k.t;
+  return [Math.cos(an) * r, y, Math.sin(an) * r];
+}
+const TILT = .42;
+const onStem = p => {
+  const y = p[1] * Math.cos(TILT) - p[2] * Math.sin(TILT), z = p[1] * Math.sin(TILT) + p[2] * Math.cos(TILT);
+  const s = stem(1); return [p[0] + s[0], y + ROSE_Y, z + s[2]];
+};
+function petals(cloud) {
+  const N = 36;
+  for (let i = 0; i < N; i++) {
+    const t = i / (N - 1);
+    const k = { t, th: i * 2.39996, open: mix(-.12, 1.12, t ** 1.25), len: mix(.4, .66, t ** .7), wide: mix(1.5, .74, t ** .6),
+      r0: .012 + .035 * t, y0: mix(.12, -.03, t), curl: mix(.35, 1.35, t), ph: R() * TAU };
+    cloud.surface(Math.round(mix(1500, 3500, t)), (u, v) => onStem(petalPoint(k, u, v)), (u, v) => {
+      const edge = smooth(.72, 1, v), deep = smooth(.1, .85, v) * mix(.55, 1, smooth(0, .3, t));
+      const j = .86 + R() * .28;
+      return { c: [(.26 + .72 * deep + .1 * edge) * j, (.008 + .05 * deep + .13 * edge) * j, (.025 + .07 * deep + .13 * edge) * j],
+        t: 4.2 + t * 4 + v * .5 + R() * .4 };
+    });
+  }
+}
+
+// ---------- poya va barglar ----------
+function stem(h) { return [.09 * Math.sin(h * 3.1) - .02, h * ROSE_Y, .05 * Math.sin(h * 2.2)]; }
+function stalk(cloud) {
+  cloud.surface(7000, (u, v) => {
+    const s = stem(v), r = .026 + .012 * smooth(.9, 1, v);
+    return [s[0] + Math.cos(-u * TAU) * r, s[1], s[2] + Math.sin(-u * TAU) * r];
+  }, (u, v) => ({ c: [.1, .36 + R() * .12, .14], t: 1.6 + v * 2.4 + R() * .2, s: .02 }));
+  for (let i = 0; i < 9; i++) {              // tikanlar
+    const h = .12 + i * .09, s = stem(h), a = i * 2.1;
+    for (let j = 0; j < 45; j++) {
+      const q = R(), r = .025 + q * .05;
+      cloud.put([s[0] + Math.cos(a) * r, s[1] + q * .022, s[2] + Math.sin(a) * r], [Math.cos(a), .3, Math.sin(a)], [.42, .4, .16], 2 + h * 2.4, .016);
+    }
+  }
+  for (let i = 0; i < 5; i++) {              // kosacha barglar
+    const a = i / 5 * TAU;
+    cloud.surface(500, (u, v) => {
+      const x = (u * 2 - 1) * .05 * Math.sin(Math.PI * (v * .85 + .12)), r = .03 + .2 * v;
+      return onStem([Math.cos(a) * r - Math.sin(a) * x, -.03 - .1 * v * v, Math.sin(a) * r + Math.cos(a) * x]);
+    }, () => ({ c: [.09, .34, .13], t: 4 + R() * .4, s: .02 }));
+  }
+}
+function leaves(cloud) {
+  [[.3, 2.75, .5], [.42, .35, .52], [.62, 3.5, .44], [.7, -.35, .56], [.84, 2.3, .32]].forEach(([h, a, L], i) => {
+    const s = stem(h), ca = Math.cos(a), sa = Math.sin(a);
+    cloud.surface(5200, (u, v) => {
+      const x = u * 2 - 1, w = L * .3 * Math.sin(Math.PI * v ** .8) ** .85 * (1 + .05 * Math.sin(v * 60));
+      const d = .02 + v * L, y = .3 * v * L * 1.6 - .5 * v * v * L + Math.abs(x) * w * .42;
+      return [s[0] + ca * d - sa * x * w, s[1] + y, s[2] + sa * d + ca * x * w];
+    }, (u, v) => {
+      const x = Math.abs(u * 2 - 1), vein = x < .05 || Math.abs(((v * 7 - x * 1.5) % 1 + 1) % 1 - .5) < .07;
+      const g = (.72 + R() * .4) * (vein ? 1.7 : 1);
+      return { c: [.05 * g + (vein ? .06 : 0), .3 * g, .14 * g], t: 2.6 + i * .3 + v * .8 + R() * .2, s: .022 };
+    });
+  });
+}
+
+// ---------- taglik, yurak, pol ----------
+const BASE = [[0, 0], [.9, 0], [1.0, -.02], [1.03, -.06], [.98, -.1], [.98, -.2], [1.08, -.24], [1.12, -.3], [1.1, -.36]];
+function lathe(prof, q) { const x = clamp(q, 0, .9999) * (prof.length - 1), i = Math.floor(x), f = x - i;
+  return [mix(prof[i][0], prof[i + 1][0], f), mix(prof[i][1], prof[i + 1][1], f)]; }
+function pedestal(cloud) {
+  cloud.surface(9000, (u, v) => { const r = Math.sqrt(v) * .94, a = -u * TAU; return [Math.cos(a) * r, 0, Math.sin(a) * r]; },
+    () => ({ c: [.13, .05, .11], t: .6 + R(), s: .026 }));
+  cloud.surface(30000, (u, v) => { const [r, y] = lathe(BASE, .125 + v * .875), a = u * TAU; return [Math.cos(a) * r, y, Math.sin(a) * r]; },
+    (u, v, p) => {
+      const band = p[1] < -.1 && p[1] > -.2, q = .75 + R() * .5;
+      if (band) {                            // aylana bo'ylab yurakchalar
+        const m = ((u * 54) % 1) * 2 - 1, n = (p[1] + .148) / .042, x = m * 1.45, h = x * x + (n - Math.abs(x) ** .7 * .7) ** 2 < .75;
+        return { c: h ? [1.25, .24, .3] : [.2 * q, .07 * q, .1 * q], t: .4 + R(), s: .021, g: h ? HEART : undefined };
+      }
+      return { c: [.86 * q, .55 * q, .24 * q], t: .4 + R(), s: .022 };
+    });
+  // gumbaz tepasidagi tilla yurak
+  cloud.surface(3200, (u, v) => {
+    const a = u * TAU, b = (v - .5) * Math.PI, s = .0088 * Math.cos(b);
+    return [16 * Math.sin(a) ** 3 * s, 2.5 + (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * s, Math.sin(b) * .065];
+  }, () => ({ c: [1.05, .68, .3], t: 9.6 + R() * .6, s: .02, g: HEART }));
+  // polda spiral bo'lib yozilgan so'zlar
+  const words = 'MEN SENI SEVAMAN ♥ '; let a = 0;
+  for (let i = 0; i < 4200; i++) {
+    const r = 1.2 + a * .0115; a += .04 / r;
+    const ch = words[i % words.length], g = GLYPHS.indexOf(ch === 'I' ? 'l' : ch);
+    const f = Math.exp(-(r - 1.2) * 1.5);
+    if (ch !== ' ') cloud.put([Math.cos(a) * r, -.36, -Math.sin(a) * r], [0, 1, 0], ch === '♥' ? [1.1 * f, .15 * f, .25 * f] : [.95 * f, .6 * f, .5 * f], .2 + (r - 1) * .9, .05, g + 100);
+  }
+}
+const LIGHTS = [[-1.36, .34, .1], [-1.12, .14, .74], [1.3, .24, .38], [1.5, .1, -.2]];
+function candles(cloud) {
+  LIGHTS.forEach(([x, h, z], i) => {
+    const top = -.36 + h, r = .1;
+    cloud.surface(3600, (u, v) => { const a = u * TAU, side = v < .8, q = side ? r : r * (1 - (v - .8) / .2);
+      return [x + Math.cos(a) * q, side ? mix(-.36, top, v / .8) : top, z + Math.sin(a) * q]; },
+      (u, v) => { const g = .35 + .8 * v ** 2; return { c: [1.0 * g, .62 * g, .42 * g], t: 1 + i * .25 + R() * .5, s: .02 }; });
+  });
+}
+function dome(cloud) {
+  cloud.surface(26000, (u, v) => {
+    const a = u * TAU, H = 1.42, arc = v * (H + .93 * Math.PI / 2);
+    if (arc < H) return [Math.cos(a) * .93, arc, Math.sin(a) * .93];
+    const b = (arc - H) / .93; return [Math.cos(a) * .93 * Math.cos(b), H + Math.sin(b) * .93, Math.sin(a) * .93 * Math.cos(b)];
+  }, (u, v) => ({ c: [.55, .66, 1], t: 7.4 + v * 2.2 + R() * .3, s: .023 }));
+}
+function dust(cloud) {
+  for (let i = 0; i < 240; i++) {
+    const a = R() * TAU, r = Math.sqrt(R()) * .8;
+    cloud.put([Math.cos(a) * r, .08 + R() * 2, Math.sin(a) * r], [0, 0, 1], R() < .3 ? [1.2, .5, .6] : [1.1, .85, .5], 8 + R() * 3, .012 + R() * .022, R() < .2 ? HEART : undefined);
+  }
+}
+const LOOSE = { t: .8, th: 0, open: .75, len: .4, wide: .6, r0: .02, y0: 0, curl: .5, ph: 1 };
+function loosePetal(cloud) {
+  cloud.surface(1500, (u, v) => { const p = petalPoint(LOOSE, u, v); return [p[0] - .2, p[1] - .13, p[2]]; },
+    (u, v) => { const e = .55 + .45 * v; return { c: [.95 * e, .07 * e, .12 * e], t: 0, s: .023 }; });
+}
+
+// ---------- WebGL ----------
+const cv = $('c'), gl = cv.getContext('webgl2', { antialias: false, alpha: false });
+function program(vs, fs) {
+  const p = gl.createProgram();
+  [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(([k, src]) => {
+    const s = gl.createShader(k); gl.shaderSource(s, '#version 300 es\nprecision highp float;precision highp int;\n' + src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  });
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); }
+  return { p, u };
+}
+const VS = `
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec3 aC; layout(location=3) in vec3 aB;
+uniform float uT,uYaw,uPitch,uD,uPx,uMax; uniform vec2 uF,uS; uniform int uMode; uniform mat3 uM; uniform vec3 uO; uniform vec3 uL[4];
+out vec3 vC; flat out float vG;
+mat3 ry(float a){float c=cos(a),s=sin(a);return mat3(c,0,-s,0,1,0,s,0,c);}
+mat3 rx(float a){float c=cos(a),s=sin(a);return mat3(1,0,0,0,c,s,0,-s,c);}
+float h(float n){return fract(sin(n)*43758.5453);}
+void main(){
+  float id=float(gl_VertexID), age=uT-aB.x, k=clamp(age/1.5,0.,1.); k=1.-pow(1.-k,3.);
+  vec3 p=uM*aP+uO, n=uM*aN;
+  if(uMode==2) p+=.05*vec3(sin(uT*.6+id),sin(uT*.4+id*2.),cos(uT*.5+id));
+  if(k<1.&&uMode!=3){
+    float a=h(id)*6.283+(1.-k)*5.; float b=h(id+3.)*2.-1., r=(1.-k)*(.15+.8*h(id+7.));
+    p=mix(vec3(0,1.15,0),p,k)+r*vec3(cos(a)*sqrt(1.-b*b),b,sin(a)*sqrt(1.-b*b));
+  }
+  mat3 V=rx(uPitch)*ry(uYaw);
+  vec3 v=V*(p-vec3(0,1.02,0)), m=normalize(V*n), e=normalize(vec3(0,0,uD)-v);
+  float w=uD-v.z;
+  gl_Position=vec4(v.x*uF.x+uS.x*w,v.y*uF.y+uS.y*w,(w-3.)/6.*w,w);
+  gl_Position.z=((w-2.)/8.*2.-1.)*w;
+  gl_PointSize=(age<0.?0.:min(uMax,aB.y*uPx/w*(1.+(1.-k)*.6)));
+  if(age<0.) gl_Position=vec4(9,9,9,1);
+  vG=aB.z;
+  float fr=1.-abs(dot(m,e));
+  if(uMode==1){
+    float st=pow(max(0.,dot(m,normalize(vec3(-.78,.12,.6)))),60.)*.55+pow(max(0.,dot(m,normalize(vec3(.86,.05,.5)))),110.)*.4;
+    vec3 tint=mix(aC,vec3(1.,.45,.62),smoothstep(-.2,.9,v.x)*.55);
+    vC=tint*(pow(fr,4.5)*.62+st+.012)*(.65+.35*h(id));
+  }else if(uMode==2){
+    vC=aC*(.35+.65*pow(.5+.5*sin(uT*1.7+id*3.),3.));
+  }else{
+    if(dot(m,e)<0.) m=-m;
+    float key=max(0.,dot(m,normalize(vec3(-.45,.75,.62)))), back=max(0.,dot(m,normalize(vec3(.8,.35,-.35))));
+    float sp=pow(max(0.,dot(m,normalize(normalize(vec3(-.45,.75,.62))+e))),28.);
+    vec3 warm=vec3(0);
+    for(int i=0;i<4;i++){vec3 d=uL[i]-p;float q=dot(d,d);warm+=vec3(1.,.5,.2)*max(.15,dot(normalize(V*d),m))/(1.+q*4.5)*(.9+.1*sin(uT*9.+float(i)*4.));}
+    vC=aC*(.16+1.12*key+vec3(.75,.35,1.)*back*.55+warm*1.1)+aC*sp*.7+vec3(.5,.25,.6)*pow(fr,4.)*.1*step(-.2,p.y);
+  }
+  vC*=1.+(1.-k)*1.6;
+}`;
+const FS = `
+uniform sampler2D uA; uniform int uMode; in vec3 vC; flat in float vG; out vec4 o;
+void main(){
+  vec2 c=gl_PointCoord; float g=floor(vG+.5); bool text=g>99.5; if(text) g-=100.;
+  float a=texture(uA,(vec2(mod(g,8.),floor(g/8.))+c)/vec2(8.,4.)).r;
+  if(uMode==1||uMode==2) o=vec4(vC*a*(uMode==2?1.6:1.5),1.);
+  else { if(max(abs(c.x-.5),abs(c.y-.5))>.46||(text&&a<.45)) discard; o=vec4(vC*(.42+1.05*a),1.); }
+}`;
+const QUAD = `out vec2 q; void main(){q=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(q*2.-1.,.9999,1);}`;
+const BACK = `in vec2 q; out vec4 o; uniform vec2 uR,uC; uniform float uK,uT;
+void main(){vec2 p=(q*uR-uC)/uK; float d=length(p-vec2(0,.35));
+ vec3 c=vec3(.016,.012,.04)+vec3(.23,.05,.2)*exp(-d*d*.55)+vec3(.05,.06,.22)*exp(-dot(p-vec2(0,1.3),p-vec2(0,1.3))*.7);
+ c*=smoothstep(3.4,.3,length(p*vec2(.9,.75)));
+ o=vec4(c*smoothstep(0.,2.5,uT),1);}`;
+// sham alangasi va yaltiroq yulduzchalar
+const FVS = `uniform vec3 uP; uniform float uYaw,uPitch,uD,uSz; uniform vec2 uF,uS; out vec2 c;
+void main(){float cy=cos(uYaw),sy=sin(uYaw),cx=cos(uPitch),sx=sin(uPitch); vec3 p=uP-vec3(0,1.02,0);
+ p=vec3(cy*p.x+sy*p.z,p.y,-sy*p.x+cy*p.z); p=vec3(p.x,cx*p.y-sx*p.z,sx*p.y+cx*p.z);
+ c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; p.xy+=c*uSz; float w=uD-p.z;
+ gl_Position=vec4(p.x*uF.x+uS.x*w,p.y*uF.y+uS.y*w,((w-2.)/8.*2.-1.)*w,w);}`;
+const FFS = `in vec2 c; out vec4 o; uniform float uT,uKind,uI;
+void main(){ float r=length(c);
+ if(uKind<.5){ vec2 f=c*vec2(7.,4.6); f.x+=.12*sin(uT*7.+f.y*2.)*(f.y+1.); float w=.62*(1.-smoothstep(-.9,1.5,f.y))+.05;
+  float a=smoothstep(w,w*.3,abs(f.x))*smoothstep(-1.,-.6,f.y)*smoothstep(1.6,.6,f.y);
+  o=vec4((vec3(1.,.72,.34)*a*1.7+vec3(1.,.42,.12)*pow(max(0.,1.-r),2.4)*.42)*uI,1.);
+ } else { float s=exp(-abs(c.x)*22.)*exp(-abs(c.y)*4.)+exp(-abs(c.y)*22.)*exp(-abs(c.x)*4.)+exp(-r*9.)*.7;
+  o=vec4(vec3(1.,.9,.8)*s*uI*smoothstep(1.,.5,r),1.);} }`;
+const BLUR = `in vec2 q; out vec4 o; uniform sampler2D uA; uniform vec2 uDir; uniform float uCut;
+void main(){vec3 s=vec3(0);float n=0.;for(int i=-6;i<=6;i++){float w=exp(-float(i*i)/14.);vec3 t=texture(uA,q+uDir*float(i)).rgb;s+=max(vec3(0),t-uCut)*w;n+=w;}o=vec4(s/n,1);}`;
+const FINAL = `in vec2 q; out vec4 o; uniform sampler2D uA,uB;
+void main(){vec3 c=texture(uA,q).rgb+texture(uB,q).rgb*1.25; c=c/(1.+c*.18); o=vec4(pow(c,vec3(.92)),1);}`;
+
+let P, clouds = {}, atlas, targets, W, H, dpr;
+function setup() {
+  P = { pts: program(VS, FS), back: program(QUAD, BACK), fx: program(FVS, FFS), blur: program(QUAD, BLUR), fin: program(QUAD, FINAL) };
+  const a = document.createElement('canvas'); a.width = 512; a.height = 256; const x = a.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, 512, 256); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '700 62px ui-monospace,Menlo,Consolas,monospace';
+  [...GLYPHS].forEach((g, i) => x.fillText(g, (i % 8) * 64 + 32, (i >> 3) * 64 + 34));
+  atlas = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, atlas);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const make = (...fs) => {
+    const c = new Cloud(); fs.forEach(f => f(c)); const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(c.d), gl.STATIC_DRAW);
+    for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 48, i * 12); }
+    return { vao, n: c.d.length / 12 };
+  };
+  clouds.solid = make(petals, stalk, leaves, pedestal, candles);
+  clouds.glass = make(dome); clouds.dust = make(dust); clouds.petal = make(loosePetal);
+  clouds.none = gl.createVertexArray();
+}
+function target(w, h, depth) {
+  const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(([k, v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  let rb; if (depth) { rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); }
+  return { t, f, w, h, rb };
+}
+const view = {};
+function resize() {
+  dpr = Math.min(devicePixelRatio || 1, 2); W = cv.width = Math.round(innerWidth * dpr); H = cv.height = Math.round(innerHeight * dpr);
+  (targets || []).forEach(t => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); if (t.rb) gl.deleteRenderbuffer(t.rb); });
+  const w = Math.max(1, W >> 2), h = Math.max(1, H >> 2); targets = [target(W, H, true), target(w, h), target(w, h)];
+  const wide = innerWidth >= innerHeight, x0 = wide ? .36 * W : 0, y0 = wide ? 0 : .25 * H, rw = W - x0, rh = H - y0;
+  view.k = Math.min(rh / 4.0, rw / 2.85); view.cx = x0 + rw / 2; view.cy = y0 + rh * .46; view.d = 6.2;
+  view.f = [view.k * view.d * 2 / W, view.k * view.d * 2 / H]; view.s = [view.cx / W * 2 - 1, view.cy / H * 2 - 1];
+}
+
+// ---------- to'kilayotgan gulbarglar ----------
+const REST = [[-.45, .05, .42, 1.2], [.5, .05, .3, 3.4], [.1, .05, .62, 5], [-.6, .05, -.1, .4], [.42, .05, -.45, 2.2]];
+function fallen(i, t) {
+  const born = 12.5 + i * 3.6; let a = t - born; if (a < 0) return null;
+  a = Math.min(a, 5);
+  const [x, y, z, r] = REST[i], q = clamp(a / 5, 0, 1), sway = Math.sin(a * 2.3 + i) * .13 * Math.sin(Math.PI * q);
+  const st = stem(1), rx = mix(.9, 1.45, q) + sway * 4, rz = Math.sin(a * 1.7) * .7 * (1 - q);
+  const c = Math.cos(r + a * .5), s = Math.sin(r + a * .5), cx = Math.cos(rx - 1.45), sx = Math.sin(rx - 1.45), cz = Math.cos(rz), sz = Math.sin(rz);
+  const A = [c*cz + s*sx*sz, cx*sz, -s*cz + c*sx*sz, -c*sz + s*sx*cz, cx*cz, s*sz + c*sx*cz, s*cx, -sx, c*cx].map(v => v * .8);
+  const e = q ** 1.3; return { m: A, o: [mix(st[0] + x * .8, x, q) + sway, mix(ROSE_Y + .05, y + .05, e), mix(.25 + z * .5, z, q)] };
+}
+
+// ---------- chizish ----------
+let t0 = 0, yaw = 0, pitch = .2, dragYaw = 0, vel = 0, down = null;
+const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+function camera(u) { gl.uniform1f(u.uYaw, yaw); gl.uniform1f(u.uPitch, pitch); gl.uniform1f(u.uD, view.d); gl.uniform2fv(u.uF, view.f); gl.uniform2fv(u.uS, view.s); }
+function drawPoints(c, mode, m = I3, o = [0, 0, 0]) {
+  const u = P.pts.u; gl.uniform1i(u.uMode, mode); gl.uniformMatrix3fv(u.uM, false, m); gl.uniform3fv(u.uO, o);
+  gl.bindVertexArray(c.vao); gl.drawArrays(gl.POINTS, 0, c.n);
+}
+function flare(p, size, kind, power, t) {
+  const u = P.fx.u; gl.uniform3fv(u.uP, p); gl.uniform1f(u.uSz, size); gl.uniform1f(u.uKind, kind); gl.uniform1f(u.uI, power); gl.uniform1f(u.uT, t);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+function pass(p, dst, set) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.f : null); gl.viewport(0, 0, dst ? dst.w : W, dst ? dst.h : H);
+  gl.useProgram(p.p); set(p.u); gl.bindVertexArray(clouds.none); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+const tex = (i, t, loc) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(loc, i); };
+function render(t) {
+  yaw = dragYaw + Math.sin(t * .22) * .55;
+  const S = targets[0]; gl.bindFramebuffer(gl.FRAMEBUFFER, S.f); gl.viewport(0, 0, W, H); gl.depthMask(true); gl.disable(gl.BLEND);
+  gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.DEPTH_TEST);
+  pass(P.back, S, u => { gl.uniform2f(u.uR, W, H); gl.uniform2f(u.uC, view.cx, view.cy); gl.uniform1f(u.uK, view.k); gl.uniform1f(u.uT, t); });
+  gl.enable(gl.DEPTH_TEST); gl.useProgram(P.pts.p); const u = P.pts.u; camera(u); tex(0, atlas, u.uA);
+  gl.uniform1f(u.uT, t); gl.uniform1f(u.uPx, view.k * view.d); gl.uniform1f(u.uMax, 60);
+  gl.uniform3fv(u.uL, LIGHTS.flatMap(([x, h, z]) => [x, h - .2, z]));
+  drawPoints(clouds.solid, 0);
+  REST.forEach((_, i) => { const f = fallen(i, t); if (f) drawPoints(clouds.petal, 3, f.m, f.o); });
+  gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  drawPoints(clouds.dust, 2); drawPoints(clouds.glass, 1);
+  gl.useProgram(P.fx.p); camera(P.fx.u); gl.bindVertexArray(clouds.none);
+  LIGHTS.forEach(([x, h, z], i) => flare([x, h - .24, z], .52, 0, smooth(2 + i * .4, 3.2 + i * .4, t) * (.92 + .08 * Math.sin(t * 11 + i * 2)), t + i * 3));
+  flare([-.02, 2.6, .1], .3, 1, smooth(10, 11, t) * (.55 + .45 * Math.sin(t * 1.3)), t);
+  [[-.3, 1.75, .35], [.42, 1.5, .4], [.15, .75, .5], [-.5, .9, .3]].forEach((p, i) => flare(p, .13, 1, smooth(9, 11, t) * Math.max(0, Math.sin(t * .9 + i * 1.7)) ** 4, t));
+  gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+  const [, A, B] = targets;
+  pass(P.blur, A, u => { tex(0, S.t, u.uA); gl.uniform2f(u.uDir, 1.6 / A.w, 0); gl.uniform1f(u.uCut, .42); });
+  pass(P.blur, B, u => { tex(0, A.t, u.uA); gl.uniform2f(u.uDir, 0, 1.6 / A.h); gl.uniform1f(u.uCut, 0); });
+  pass(P.fin, null, u => { tex(0, S.t, u.uA); tex(1, B.t, u.uB); });
+}
+function frame(ms) {
+  const t = (ms - t0) / 1000; if (!down) { dragYaw += vel; vel *= .94; }
+  render(t); type(t); if (t > 11) $('say').style.opacity = 1; requestAnimationFrame(frame);
+}
+cv.onpointerdown = e => { down = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
+cv.onpointermove = e => { if (!down) return; vel = (e.clientX - down[0]) * .006; dragYaw += vel; pitch = clamp(pitch + (e.clientY - down[1]) * .003, .02, .75); down = [e.clientX, e.clientY]; };
+cv.onpointerup = cv.onpointercancel = () => down = null;
+
+// ---------- pastda yozilayotgan kod: shu sahifaning o'z kodi ----------
+const SRC = $('main').textContent.trim().split('\n').map(s => s.slice(0, 110)); let where = 'atirgul()', lastKey = '';
+const NAMES = SRC.map(s => { const m = s.match(/^(?:function|class) (\w+)/); return where = m ? m[1] + '()' : where; });
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const paint = s => s.split(/('[^']*'|\/\/.*$|\b(?:const|let|function|return|for|if|else|class|new|float|vec[234]|uniform)\b|\b\d*\.?\d+\b|\b\w+(?=\())/).map((x, i) =>
+  i % 2 ? `<span class="${/^['/]/.test(x) ? 's' : /^[\d.]/.test(x) ? 'n' : /^(const|let|function|return|for|if|else|class|new|float|vec|uniform)/.test(x) ? 'k' : 'f'}">${esc(x)}</span>` : esc(x)).join('');
+function type(t) {
+  const pos = t * 7.5, i = Math.floor(pos) % SRC.length, len = Math.floor((pos % 1) * 1.25 * SRC[i].length), key = i + '.' + len;
+  if (key === lastKey) return; const rows = Math.ceil(($('code').clientHeight - 36) / 17), up = Math.floor(rows * .4);
+  if (!lastKey.startsWith(i + '.')) {
+    let h = ''; for (let r = -up; r < rows - up; r++) { const j = i + r; h += j >= 0 && j < SRC.length ? `<div${r ? '' : ' class="now"'}><i>${j + 1}</i><span>${r ? paint(SRC[j]) : ''}</span></div>` : '<div></div>'; }
+    $('lines').innerHTML = h; $('fn').textContent = NAMES[i]; $('ln').textContent = 'Ln ' + (i + 1);
+  }
+  $('lines').querySelector('.now span').innerHTML = paint(SRC[i].slice(0, len)); lastKey = key;
+}
+
+// ---------- musiqa ----------
+let tune = false, yt, ready = false, started = false, own;
+if (SONG) {
+  window.onYouTubeIframeAPIReady = () => { yt = new YT.Player('player', { width: 200, height: 200, videoId: SONG,
+    playerVars: { playsinline: 1, rel: 0, loop: 1, playlist: SONG },
+    events: { onReady() { ready = true; if (started && !tune) song(); }, onError() { document.body.classList.remove('song'); ready = false; if (started) melody(); } } }); };
+  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { if (started) melody(); }; document.head.append(s);
+}
+function song() { document.body.classList.add('song'); yt.playVideo(); }
+function melody() {                          // zaxira: musiqa qutichasi ohangi
+  if (tune || !own) return; tune = true; const ac = own; own = null; const out = ac.createGain(); out.gain.value = .22; out.connect(ac.destination);
+  const wet = ac.createDelay(1), fb = ac.createGain(); wet.delayTime.value = .42; fb.gain.value = .38; out.connect(wet); wet.connect(fb); fb.connect(wet); fb.connect(ac.destination);
+  const chords = [[50, 57, 62, 66, 69], [47, 54, 59, 62, 66], [43, 50, 55, 59, 66], [45, 52, 57, 61, 64]], order = [0, 2, 3, 4, 3, 2, 1, 2]; let n = 0, at = ac.currentTime + .1;
+  const note = (m, when, dur, vol) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = 440 * 2 ** ((m - 69) / 12);
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vol, when + .008); g.gain.exponentialRampToValueAtTime(.001, when + dur); o.connect(g); g.connect(out); o.start(when); o.stop(when + dur); };
+  setInterval(() => { while (at < ac.currentTime + 1.5) { const c = chords[(n >> 3) % 4]; note(c[order[n % 8]] + 12, at, 1.6, .5); if (n % 8 === 0) note(c[0], at, 3, .6);
+    if (n % 4 === 2 && (n >> 5) % 2) note(c[(n * 5) % 3 + 2] + 24, at, 2, .28); at += .36; n++; } }, 250);
+}
+
+// ---------- boshlash ----------
+if (!gl) $('tap').textContent = 'Bu brauzerda 3D ishlamadi. Chrome yoki Safari’da ochib ko‘ring.';
+else {
+  setup(); resize(); addEventListener('resize', resize);
+  $('start').onclick = () => {
+    if (started) return; started = true; $('start').classList.add('off'); document.body.classList.add('on');
+    try { own = new (window.AudioContext || webkitAudioContext)(); } catch (e) {}
+    if (SONG && ready) song(); else if (!SONG) melody(); else setTimeout(() => { if (!ready) melody(); }, 4000);
+    t0 = performance.now(); requestAnimationFrame(frame);
+  };
+}
+</script>
+</body>
+</html>
