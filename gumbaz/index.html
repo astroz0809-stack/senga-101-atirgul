@@ -2,7 +2,7 @@
 <html lang="uz">
 <head>
 <meta charset="utf-8">
-<title>Gumbaz ostidagi atirgul</title>
+<title>Sevaga yangi yil sovg‘asi</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>
@@ -11,49 +11,36 @@
 html,body{height:100%;margin:0;background:#04030a;overflow:hidden;color:#ffe9ec}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 canvas:active{cursor:grabbing}
-#code{position:fixed;left:0;right:0;bottom:0;height:27vh;overflow:hidden;pointer-events:none;opacity:0;transition:opacity 1.2s;
- font:11.5px/17px ui-monospace,Menlo,Consolas,monospace;color:#c9d3e4;background:linear-gradient(#04030a00,#05070e 12%)}
-#code header{display:flex;justify-content:flex-end;gap:36px;margin:8px 16px 4px;padding-bottom:4px;border-bottom:1px solid #6d4b58}
-#code header b{font-weight:400;color:#f0c987}
-#lines{white-space:pre}
-#lines div{height:17px;padding-left:52px;position:relative}
-#lines i{position:absolute;left:0;width:40px;text-align:right;font-style:normal;color:#5d6880}
-#lines .now{background:#12304a}
-#lines .now::after{content:"";display:inline-block;width:2px;height:13px;vertical-align:-2px;background:#ffe0a8}
-.k{color:#c79bf2}.n{color:#f2b37e}.f{color:#7fd8c4}.s{color:#ff9db0}
 #say{position:fixed;left:16px;right:16px;top:max(3.2vh,env(safe-area-inset-top,0px));margin:0;text-align:center;pointer-events:none;
  font:italic 500 clamp(22px,3.6vh,36px)/1.2 Georgia,"Times New Roman",serif;color:#ffd9df;text-shadow:0 0 22px #ff3b6288;opacity:0;transition:opacity 2s}
 #start{position:fixed;inset:0;width:100%;border:0;background:#04030a;color:#fff6d8;cursor:pointer;transition:opacity .9s;
  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;font:18px/1.4 Georgia,serif}
 #start span{font:700 92px/1 ui-monospace,Menlo,Consolas,monospace;text-shadow:0 0 14px #ffe9a0,0 0 46px #ffbf5a;animation:p 1.8s ease-in-out infinite}
+#start b{font:italic 500 26px/1.3 Georgia,serif;color:#ffd9df;padding:0 20px}
+#say span{display:block;font-size:1.35em}#say small{display:block;font-size:.72em;color:#ffe3b0}
 #start.off{opacity:0;pointer-events:none}
 @keyframes p{50%{transform:scale(1.09);opacity:.75}}
-#yt{position:fixed;right:10px;bottom:10px;width:200px;height:200px;border-radius:10px;overflow:hidden;opacity:0;transition:opacity 1.2s;pointer-events:none;background:#000}
+#yt{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom,0px));width:200px;height:200px;border-radius:10px;overflow:hidden;opacity:0;transition:opacity 1.2s;pointer-events:none;background:#000}
 #yt iframe{width:100%;height:100%;border:0;display:block}
-body.on #code,body.on.song #yt{opacity:1}
+body.on.song #yt{opacity:1}
 body.on.song #yt{pointer-events:auto}
-@media (min-aspect-ratio:1/1){
- #code{right:auto;width:36%;height:100%;font-size:13px;background:linear-gradient(90deg,#05070e 70%,#04030a00)}
- #say{left:36%}
- #yt{right:auto;left:16px;bottom:16px}
-}
+@media (min-aspect-ratio:1/1){#yt{right:auto;left:16px;bottom:16px;transform:none}}
 @media (prefers-reduced-motion:reduce){#start span{animation:none}}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Shisha gumbaz ostidagi, harflardan yig‘ilgan 3D atirgul"></canvas>
 <h1 id="say"></h1>
-<div id="code" aria-hidden="true"><header><span id="fn"></span><b id="ln"></b></header><div id="lines"></div></div>
 <div id="yt"><div id="player"></div></div>
-<button id="start"><span>@</span><em id="tap">Ochish uchun bosing</em></button>
+<button id="start"><span>@</span><b id="for"></b><em id="tap">Ochish uchun bosing</em></button>
 
 <script>
 // ====== SOZLAMALAR ======
 // Qo'shiq: YouTube havolasidagi v= dan keyingi kod. Birinchisi ochilmasa, keyingisi sinab ko'riladi.
 // Hech biri ochilmasa yoki ro'yxat bo'sh bo'lsa, sahifaning o'z kuyi chalinadi.
 const SONGS = ['725WlG1idPc', 'AJtDXIazrMo'];   // Ellie Goulding – Love Me Like You Do (rasmiy audio, rasmiy klip)
-// Ism havoladan olinadi: .../gumbaz/?ism=Malika
-const ISM = (new URLSearchParams(location.search).get('ism') || '').slice(0, 24);
+// Ism. Boshqa odam uchun havola: .../gumbaz/?ism=Malika
+const ISM = (new URLSearchParams(location.search).get('ism') || 'Seva').slice(0, 24);
 </script>
 <script id="main">
 const $ = id => document.getElementById(id);
@@ -63,10 +50,11 @@ const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x *
 const mix = (a, b, t) => a + (b - a) * t;
 const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
 const norm = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
-$('say').textContent = ISM ? 'Faqat senga, ' + ISM : 'Faqat senga';
+$('say').innerHTML = '<span></span><small>Yangi 2027-yiling muborak</small>'; $('say').firstChild.textContent = ISM;
+$('for').textContent = ISM + ', bu senga yangi yil sovg‘asi';
 
 // ---------- nuqtalar ----------
-const GLYPHS = 'MENSVA@#%&*+=<>{}01lovegul?/$8♥ ';
+const GLYPHS = 'MENSVA@#%&*+=<>{}01lovegulYGLI♥ ';
 const HEART = GLYPHS.indexOf('♥');
 class Cloud {
   constructor() { this.d = []; }
@@ -183,10 +171,10 @@ function pedestal(cloud) {
     return [16 * Math.sin(a) ** 3 * s, 2.5 + (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * s, Math.sin(b) * .065];
   }, () => ({ c: [1.05, .68, .3], t: 9.6 + R() * .6, s: .02, g: HEART }));
   // polda spiral bo'lib yozilgan so'zlar
-  const words = 'MEN SENI SEVAMAN ♥ '; let a = 0;
+  const words = 'MEN SENI SEVAMAN ♥ YANGI YIL ♥ SEVA ♥ '; let a = 0;
   for (let i = 0; i < 4200; i++) {
     const r = 1.2 + a * .0115; a += .04 / r;
-    const ch = words[i % words.length], g = GLYPHS.indexOf(ch === 'I' ? 'l' : ch);
+    const ch = words[i % words.length], g = GLYPHS.indexOf(ch);
     const f = Math.exp(-(r - 1.2) * 1.5);
     if (ch !== ' ') cloud.put([Math.cos(a) * r, -.36, -Math.sin(a) * r], [0, 1, 0], ch === '♥' ? [1.1 * f, .15 * f, .25 * f] : [.95 * f, .6 * f, .5 * f], .2 + (r - 1) * .9, .05, g + 100);
   }
@@ -211,6 +199,12 @@ function dust(cloud) {
   for (let i = 0; i < 240; i++) {
     const a = R() * TAU, r = Math.sqrt(R()) * .8;
     cloud.put([Math.cos(a) * r, .08 + R() * 2, Math.sin(a) * r], [0, 0, 1], R() < .3 ? [1.2, .5, .6] : [1.1, .85, .5], 8 + R() * 3, .012 + R() * .022, R() < .2 ? HEART : undefined);
+  }
+}
+function snow(cloud) {
+  for (let i = 0; i < 900; i++) {
+    const a = R() * TAU, r = Math.sqrt(R()) * 2.5, b = .55 + R() * .6;
+    cloud.put([Math.cos(a) * r, R() * 3.6, Math.sin(a) * r], [0, 0, 1], [.82 * b, .9 * b, 1.1 * b], 9 + R() * 4, .02 + R() * .025, GLYPHS.indexOf('*'));
   }
 }
 const LOOSE = { t: .8, th: 0, open: .75, len: .4, wide: .6, r0: .02, y0: 0, curl: .5, ph: 1 };
@@ -244,6 +238,7 @@ void main(){
   float id=float(gl_VertexID), age=uT-aB.x, k=clamp(age/1.5,0.,1.); k=1.-pow(1.-k,3.);
   vec3 p=uM*aP+uO, n=uM*aN;
   if(uMode==2) p+=.05*vec3(sin(uT*.6+id),sin(uT*.4+id*2.),cos(uT*.5+id));
+  if(uMode==4){ p.y=mod(p.y-uT*(.16+.16*h(id)),3.6)-.36; p.x+=.09*sin(uT*.7+id); p.z+=.09*cos(uT*.6+id*2.); k=1.; }
   if(k<1.&&uMode!=3){
     float a=h(id)*6.283+(1.-k)*5.; float b=h(id+3.)*2.-1., r=(1.-k)*(.15+.8*h(id+7.));
     p=mix(vec3(0,1.15,0),p,k)+r*vec3(cos(a)*sqrt(1.-b*b),b,sin(a)*sqrt(1.-b*b));
@@ -261,6 +256,8 @@ void main(){
     float st=pow(max(0.,dot(m,normalize(vec3(-.78,.12,.6)))),60.)*.55+pow(max(0.,dot(m,normalize(vec3(.86,.05,.5)))),110.)*.4;
     vec3 tint=mix(aC,vec3(1.,.45,.62),smoothstep(-.2,.9,v.x)*.55);
     vC=tint*(pow(fr,4.5)*.62+st+.012)*(.65+.35*h(id));
+  }else if(uMode==4){
+    vC=aC*clamp(age/2.,0.,1.)*smoothstep(3.2,2.7,p.y);
   }else if(uMode==2){
     vC=aC*(.35+.65*pow(.5+.5*sin(uT*1.7+id*3.),3.));
   }else{
@@ -278,7 +275,7 @@ uniform sampler2D uA; uniform int uMode; in vec3 vC; flat in float vG; out vec4 
 void main(){
   vec2 c=gl_PointCoord; float g=floor(vG+.5); bool text=g>99.5; if(text) g-=100.;
   float a=texture(uA,(vec2(mod(g,8.),floor(g/8.))+c)/vec2(8.,4.)).r;
-  if(uMode==1||uMode==2) o=vec4(vC*a*(uMode==2?1.6:1.5),1.);
+  if(uMode==1||uMode==2||uMode==4) o=vec4(vC*a*(uMode==2?1.6:1.5),1.);
   else { if(max(abs(c.x-.5),abs(c.y-.5))>.46||(text&&a<.45)) discard; o=vec4(vC*(.42+1.05*a),1.); }
 }`;
 const QUAD = `out vec2 q; void main(){q=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(q*2.-1.,.9999,1);}`;
@@ -322,7 +319,7 @@ function setup() {
     return { vao, n: c.d.length / 12 };
   };
   clouds.solid = make(petals, stalk, leaves, pedestal, candles);
-  clouds.glass = make(dome); clouds.dust = make(dust); clouds.petal = make(loosePetal);
+  clouds.glass = make(dome); clouds.dust = make(dust); clouds.snow = make(snow); clouds.petal = make(loosePetal);
   clouds.none = gl.createVertexArray();
 }
 function target(w, h, depth) {
@@ -339,8 +336,8 @@ function resize() {
   dpr = Math.min(devicePixelRatio || 1, 2); W = cv.width = Math.round(innerWidth * dpr); H = cv.height = Math.round(innerHeight * dpr);
   (targets || []).forEach(t => { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); if (t.rb) gl.deleteRenderbuffer(t.rb); });
   const w = Math.max(1, W >> 2), h = Math.max(1, H >> 2); targets = [target(W, H, true), target(w, h), target(w, h)];
-  const wide = innerWidth >= innerHeight, x0 = wide ? .36 * W : 0, y0 = wide ? 0 : .25 * H, rw = W - x0, rh = H - y0;
-  view.k = Math.min(rh / 4.0, rw / 2.85); view.cx = x0 + rw / 2; view.cy = y0 + rh * .46; view.d = 6.2;
+  const wide = innerWidth >= innerHeight, x0 = 0, y0 = wide ? 0 : Math.min(.25 * H, 205 * dpr), rw = W - x0, rh = H - y0;
+  view.k = Math.min(rh / 4.25, rw / 2.85); view.cx = x0 + rw / 2; view.cy = y0 + rh * .44; view.d = 6.2;
   view.f = [view.k * view.d * 2 / W, view.k * view.d * 2 / H]; view.s = [view.cx / W * 2 - 1, view.cy / H * 2 - 1];
 }
 
@@ -385,7 +382,7 @@ function render(t) {
   drawPoints(clouds.solid, 0);
   REST.forEach((_, i) => { const f = fallen(i, t); if (f) drawPoints(clouds.petal, 3, f.m, f.o); });
   gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-  drawPoints(clouds.dust, 2); drawPoints(clouds.glass, 1);
+  drawPoints(clouds.dust, 2); drawPoints(clouds.snow, 4); drawPoints(clouds.glass, 1);
   gl.useProgram(P.fx.p); camera(P.fx.u); gl.bindVertexArray(clouds.none);
   LIGHTS.forEach(([x, h, z], i) => flare([x, h - .24, z], .52, 0, smooth(2 + i * .4, 3.2 + i * .4, t) * (.92 + .08 * Math.sin(t * 11 + i * 2)), t + i * 3));
   flare([-.02, 2.6, .1], .3, 1, smooth(10, 11, t) * (.55 + .45 * Math.sin(t * 1.3)), t);
@@ -398,27 +395,11 @@ function render(t) {
 }
 function frame(ms) {
   const t = Math.max(0, (ms - t0) / 1000); if (!down) { dragYaw += vel; vel *= .94; }
-  render(t); type(t); if (t > 11) $('say').style.opacity = 1; requestAnimationFrame(frame);
+  render(t); if (t > 11) $('say').style.opacity = 1; requestAnimationFrame(frame);
 }
 cv.onpointerdown = e => { down = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
 cv.onpointermove = e => { if (!down) return; vel = (e.clientX - down[0]) * .006; dragYaw += vel; pitch = clamp(pitch + (e.clientY - down[1]) * .003, .02, .75); down = [e.clientX, e.clientY]; };
 cv.onpointerup = cv.onpointercancel = () => down = null;
-
-// ---------- pastda yozilayotgan kod: shu sahifaning o'z kodi ----------
-const SRC = $('main').textContent.trim().split('\n').map(s => s.slice(0, 110)); let where = 'atirgul()', lastKey = '';
-const NAMES = SRC.map(s => { const m = s.match(/^(?:function|class) (\w+)/); return where = m ? m[1] + '()' : where; });
-const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-const paint = s => s.split(/('[^']*'|\/\/.*$|\b(?:const|let|function|return|for|if|else|class|new|float|vec[234]|uniform)\b|\b\d*\.?\d+\b|\b\w+(?=\())/).map((x, i) =>
-  i % 2 ? `<span class="${/^['/]/.test(x) ? 's' : /^[\d.]/.test(x) ? 'n' : /^(const|let|function|return|for|if|else|class|new|float|vec|uniform)/.test(x) ? 'k' : 'f'}">${esc(x)}</span>` : esc(x)).join('');
-function type(t) {
-  const pos = t * 7.5, i = Math.floor(pos) % SRC.length, len = Math.floor((pos % 1) * 1.25 * SRC[i].length), key = i + '.' + len;
-  if (key === lastKey) return; const rows = Math.ceil(($('code').clientHeight - 36) / 17), up = Math.floor(rows * .4);
-  if (!lastKey.startsWith(i + '.')) {
-    let h = ''; for (let r = -up; r < rows - up; r++) { const j = i + r; h += j >= 0 && j < SRC.length ? `<div${r ? '' : ' class="now"'}><i>${j + 1}</i><span>${r ? paint(SRC[j]) : ''}</span></div>` : '<div></div>'; }
-    $('lines').innerHTML = h; $('fn').textContent = NAMES[i]; $('ln').textContent = 'Ln ' + (i + 1);
-  }
-  $('lines').querySelector('.now span').innerHTML = paint(SRC[i].slice(0, len)); lastKey = key;
-}
 
 // ---------- musiqa ----------
 let tune = false, yt, ready = false, started = false, own, track = 0;
