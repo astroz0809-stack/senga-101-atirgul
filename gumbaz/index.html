@@ -49,8 +49,9 @@ body.on.song #yt{pointer-events:auto}
 
 <script>
 // ====== SOZLAMALAR ======
-// Qo'shiq: YouTube havolasidagi v= dan keyingi kod. Bo'sh qoldirilsa, sahifaning o'z kuyi chalinadi.
-const SONG = 'AJtDXIazrMo';
+// Qo'shiq: YouTube havolasidagi v= dan keyingi kod. Birinchisi ochilmasa, keyingisi sinab ko'riladi.
+// Hech biri ochilmasa yoki ro'yxat bo'sh bo'lsa, sahifaning o'z kuyi chalinadi.
+const SONGS = ['725WlG1idPc', 'AJtDXIazrMo'];   // Ellie Goulding – Love Me Like You Do (rasmiy audio, rasmiy klip)
 // Ism havoladan olinadi: .../gumbaz/?ism=Malika
 const ISM = (new URLSearchParams(location.search).get('ism') || '').slice(0, 24);
 </script>
@@ -396,7 +397,7 @@ function render(t) {
   pass(P.fin, null, u => { tex(0, S.t, u.uA); tex(1, B.t, u.uB); });
 }
 function frame(ms) {
-  const t = (ms - t0) / 1000; if (!down) { dragYaw += vel; vel *= .94; }
+  const t = Math.max(0, (ms - t0) / 1000); if (!down) { dragYaw += vel; vel *= .94; }
   render(t); type(t); if (t > 11) $('say').style.opacity = 1; requestAnimationFrame(frame);
 }
 cv.onpointerdown = e => { down = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
@@ -420,12 +421,19 @@ function type(t) {
 }
 
 // ---------- musiqa ----------
-let tune = false, yt, ready = false, started = false, own;
-if (SONG) {
-  window.onYouTubeIframeAPIReady = () => { yt = new YT.Player('player', { width: 200, height: 200, videoId: SONG,
-    playerVars: { playsinline: 1, rel: 0, loop: 1, playlist: SONG },
-    events: { onReady() { ready = true; if (started && !tune) song(); }, onError() { document.body.classList.remove('song'); ready = false; if (started) melody(); } } }); };
-  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { if (started) melody(); }; document.head.append(s);
+let tune = false, yt, ready = false, started = false, own, track = 0;
+if (SONGS.length) {
+  window.onYouTubeIframeAPIReady = () => { yt = new YT.Player('player', { width: 200, height: 200, videoId: SONGS[0],
+    playerVars: { playsinline: 1, rel: 0 },
+    events: {
+      onReady() { ready = true; if (started && !tune) song(); },
+      onStateChange(e) { if (e.data === 0) { yt.seekTo(0); yt.playVideo(); } },
+      onError() {
+        if (tune) return;
+        if (++track < SONGS.length) { if (started) yt.loadVideoById(SONGS[track]); else yt.cueVideoById(SONGS[track]); }
+        else { document.body.classList.remove('song'); if (started) melody(); }
+      } } }); };
+  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { track = SONGS.length; if (started) melody(); }; document.head.append(s);
 }
 function song() { document.body.classList.add('song'); yt.playVideo(); }
 function melody() {                          // zaxira: musiqa qutichasi ohangi
@@ -445,7 +453,7 @@ else {
   $('start').onclick = () => {
     if (started) return; started = true; $('start').classList.add('off'); document.body.classList.add('on');
     try { own = new (window.AudioContext || webkitAudioContext)(); } catch (e) {}
-    if (SONG && ready) song(); else if (!SONG) melody(); else setTimeout(() => { if (!ready) melody(); }, 4000);
+    if (track >= SONGS.length) melody(); else if (ready) song(); else setTimeout(() => { if (!ready) melody(); }, 4000);
     t0 = performance.now(); requestAnimationFrame(frame);
   };
 }
